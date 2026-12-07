@@ -1,0 +1,12 @@
+.gradle/
+build/
+.idea/
+.vscode/
+.git/
+.gitignore
+*.iml
+*.log
+compose.yaml
+render.yaml
+README.md
+HELP.md
