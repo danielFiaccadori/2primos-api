@@ -1,15 +1,6 @@
 # 2 Primos API
 
-API REST desenvolvida em Spring Boot (Java 21) com PostgreSQL para gerenciamento de catálogo de produtos, pedidos e configuração da loja.
-
-## URL Base
-
-- **Local:** `http://localhost:8080` (ou a porta definida na variável `PORT`)
-- **Produção (Render):** `https://<seu-servico>.onrender.com`
-
----
-
-## Rotas da API
+## Rotas
 
 ### 1. Produtos (`/api/products`)
 
