@@ -1,49 +1,202 @@
 # 2 Primos API
 
-API Spring Boot (Java 21) com PostgreSQL, Docker e configuração pronta para deploy no Render.
+API REST desenvolvida em Spring Boot (Java 21) com PostgreSQL para gerenciamento de catálogo de produtos, pedidos e configuração da loja.
 
-## Domínio implementado
+## URL Base
 
-Pacote `com.lucas._primos.domain`:
-- `Product`
-- `Order` (`calculateTotal()`, `addItem()`, `removeItem()`, `@PrePersist` para `createdAt` e `status`)
-- `OrderItem` (`getSubtotal()`)
-- `StoreConfig`
-- `OrderStatus` (`PENDING`, `CONFIRMED`, `DELIVERED`, `CANCELED`)
-- `PaymentMethod` (`PIX`, `CASH`, `CARD`)
+- **Local:** `http://localhost:8080` (ou a porta definida na variável `PORT`)
+- **Produção (Render):** `https://<seu-servico>.onrender.com`
 
-## Rodando localmente
+---
 
-### 1. Apenas com Gradle (Spring Boot Docker Compose inicia o Postgres automaticamente)
-```bash
-./gradlew bootRun
+## Rotas da API
+
+### 1. Produtos (`/api/products`)
+
+| Método | Rota | Descrição | Status de Sucesso |
+| --- | --- | --- | --- |
+| `GET` | `/api/products` | Lista todos os produtos. Aceita o filtro opcional `?available=true` para retornar apenas produtos disponíveis. | `200 OK` |
+| `GET` | `/api/products/{id}` | Busca um produto pelo ID. | `200 OK` |
+| `POST` | `/api/products` | Cadastra um novo produto. | `201 Created` |
+| `PUT` | `/api/products/{id}` | Atualiza os dados de um produto existente. | `200 OK` |
+| `PATCH` | `/api/products/{id}/availability` | Altera apenas a disponibilidade (`available`) do produto. | `200 OK` |
+| `DELETE` | `/api/products/{id}` | Remove um produto (retorna `409 Conflict` se já estiver vinculado a algum pedido). | `204 No Content` |
+
+#### Exemplo de requisição — `POST /api/products` e `PUT /api/products/{id}`
+
+```json
+{
+  "name": "X-Burger Artesanal",
+  "description": "Pão brioche, hambúrguer 180g e queijo cheddar",
+  "price": 28.90,
+  "imageUrl": "https://exemplo.com/xburger.png",
+  "available": true
+}
 ```
 
-### 2. Stack completa em containers (API + PostgreSQL)
-```bash
-docker compose --profile full up --build
+- `name` (obrigatório, único)
+- `description` (opcional, máximo 500 caracteres)
+- `price` (obrigatório, maior ou igual a `0`)
+- `imageUrl` (opcional)
+- `available` (opcional no `POST`, padrão `true`)
+
+#### Exemplo de requisição — `PATCH /api/products/{id}/availability`
+
+```json
+{
+  "available": false
+}
 ```
 
-Verifique o health check em:
-- `http://localhost:8080/actuator/health`
+#### Exemplo de resposta — Produto
 
-## Deploy no Render
+```json
+{
+  "id": 1,
+  "name": "X-Burger Artesanal",
+  "description": "Pão brioche, hambúrguer 180g e queijo cheddar",
+  "price": 28.90,
+  "imageUrl": "https://exemplo.com/xburger.png",
+  "available": true
+}
+```
 
-### Opção 1: Blueprint (`render.yaml`) — Recomendado
-1. Suba este repositório para o GitHub/GitLab.
-2. No painel do Render, clique em **New +** -> **Blueprint**.
-3. Conecte o repositório; o Render detectará automaticamente o arquivo `render.yaml`, criará o banco PostgreSQL (`doisprimos-db`) e o serviço web Docker (`doisprimos-api`) com health check em `/actuator/health`.
+---
 
-### Opção 2: Manual (Web Service + PostgreSQL no Render)
-1. Crie um **PostgreSQL** no Render e copie a **Internal Database URL**.
-2. Crie um **Web Service** conectado ao repositório com **Language: Docker**.
-3. Configure **Health Check Path** como `/actuator/health`.
-4. Adicione a variável de ambiente `DATABASE_URL` com a Internal Database URL do banco (o `docker-entrypoint.sh` converte automaticamente `postgres://...` / `postgresql://...` para `SPRING_DATASOURCE_URL` JDBC e ativa o profile `prod`).
+### 2. Pedidos (`/api/orders`)
 
-## Variáveis de ambiente suportadas
-- `PORT`: porta HTTP (padrão `8080`; injetada automaticamente pelo Render).
-- `SPRING_PROFILES_ACTIVE`: use `prod` em produção.
-- `DATABASE_URL`: URL padrão do PostgreSQL no formato `postgres://` ou `postgresql://` (opcional se `DB_HOST`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` estiverem definidos).
-- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`: parâmetros individuais do PostgreSQL usados pelo `application-prod.properties`.
-- `DDL_AUTO`: estratégia Hibernate (padrão `update`).
-- `CORS_ALLOWED_ORIGINS`: origens permitidas separadas por vírgula (padrão `*`).
+| Método | Rota | Descrição | Status de Sucesso |
+| --- | --- | --- | --- |
+| `GET` | `/api/orders` | Lista os pedidos do mais recente para o mais antigo. Aceita filtro opcional `?status=PENDING`. | `200 OK` |
+| `GET` | `/api/orders/{id}` | Busca um pedido pelo ID com seus respectivos itens. | `200 OK` |
+| `POST` | `/api/orders` | Cria um novo pedido com cálculo automático de subtotais e total (incluindo a taxa de entrega). | `201 Created` |
+| `PATCH` | `/api/orders/{id}/status` | Atualiza o status do pedido. | `200 OK` |
+
+#### Regras de negócio aplicadas em `POST /api/orders`
+
+- A loja precisa estar aberta (`isOpen = true` em `StoreConfig`), caso contrário retorna `422 Unprocessable Content`.
+- Todos os produtos informados em `items` precisam existir e estar disponíveis (`available = true`).
+- O preço unitário (`unitPrice`) é obtido diretamente do produto cadastrado no servidor, ignorando manipulações externas.
+- O campo `total` é calculado automaticamente somando os subtotais de cada item (`unitPrice * quantity`) + `deliveryFee` da loja.
+- O pedido é criado inicialmente com `status = PENDING`.
+
+#### Regras de negócio aplicadas em `PATCH /api/orders/{id}/status`
+
+- Valores aceitos para `status`: `PENDING`, `CONFIRMED`, `DELIVERED`, `CANCELED`.
+- Pedidos já finalizados (`DELIVERED`) ou cancelados (`CANCELED`) não podem ter o status alterado (`422 Unprocessable Content`).
+
+#### Exemplo de requisição — `POST /api/orders`
+
+```json
+{
+  "customerName": "Maria Silva",
+  "customerPhone": "11999999999",
+  "address": "Rua das Flores, 123 - Centro",
+  "paymentMethod": "PIX",
+  "items": [
+    {
+      "productId": 1,
+      "quantity": 2
+    }
+  ]
+}
+```
+
+- `paymentMethod`: `PIX`, `CASH` ou `CARD`.
+
+#### Exemplo de requisição — `PATCH /api/orders/{id}/status`
+
+```json
+{
+  "status": "CONFIRMED"
+}
+```
+
+#### Exemplo de resposta — Pedido
+
+```json
+{
+  "id": 1,
+  "customerName": "Maria Silva",
+  "customerPhone": "11999999999",
+  "address": "Rua das Flores, 123 - Centro",
+  "paymentMethod": "PIX",
+  "status": "PENDING",
+  "total": 62.80,
+  "createdAt": "2026-12-07T15:25:00.123456",
+  "items": [
+    {
+      "id": 1,
+      "productId": 1,
+      "productName": "X-Burger Artesanal",
+      "quantity": 2,
+      "unitPrice": 28.90,
+      "subtotal": 57.80
+    }
+  ]
+}
+```
+
+---
+
+### 3. Configuração da Loja (`/api/store-config`)
+
+| Método | Rota | Descrição | Status de Sucesso |
+| --- | --- | --- | --- |
+| `GET` | `/api/store-config` | Retorna a configuração atual da loja (cria a configuração padrão `isOpen: true, deliveryFee: 0.00` na primeira consulta). | `200 OK` |
+| `PUT` | `/api/store-config` | Atualiza o status de abertura e a taxa de entrega da loja. | `200 OK` |
+
+#### Exemplo de requisição — `PUT /api/store-config`
+
+```json
+{
+  "isOpen": true,
+  "deliveryFee": 5.00
+}
+```
+
+#### Exemplo de resposta — Configuração da Loja
+
+```json
+{
+  "id": 1,
+  "isOpen": true,
+  "deliveryFee": 5.00
+}
+```
+
+---
+
+### 4. Monitoramento e Saúde (Spring Boot Actuator)
+
+| Método | Rota | Descrição | Status de Sucesso |
+| --- | --- | --- | --- |
+| `GET` | `/actuator/health` | Verifica a saúde da API e a conexão com o banco de dados (usado pelo Docker e Render). | `200 OK` |
+| `GET` | `/actuator/health/liveness` | Probe de *liveness* da aplicação. | `200 OK` |
+| `GET` | `/actuator/health/readiness` | Probe de *readiness* da aplicação. | `200 OK` |
+| `GET` | `/actuator/info` | Informações gerais expostas pelo Actuator. | `200 OK` |
+
+---
+
+## Tratamento de Erros
+
+As respostas de erro seguem um formato JSON padronizado:
+
+| Status HTTP | Quando ocorre |
+| --- | --- |
+| `400 Bad Request` | Campos inválidos na validação (`@Valid`) ou JSON malformado. |
+| `404 Not Found` | Produto ou pedido não encontrado pelo ID informado. |
+| `409 Conflict` | Violação de integridade no banco (ex.: exclusão de produto vinculado a um pedido). |
+| `422 Unprocessable Content` | Regra de negócio violada (ex.: loja fechada, produto indisponível, nome duplicado, alteração de pedido finalizado). |
+
+```json
+{
+  "timestamp": "2026-12-07T15:25:00.123456",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Erro de validação nos campos enviados",
+  "fields": {
+    "customerName": "O nome é obrigatório"
+  }
+}
+```

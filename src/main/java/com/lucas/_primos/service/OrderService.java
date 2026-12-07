@@ -1,0 +1,89 @@
+package com.lucas._primos.service;
+
+import com.lucas._primos.domain.Order;
+import com.lucas._primos.domain.OrderItem;
+import com.lucas._primos.domain.OrderStatus;
+import com.lucas._primos.domain.Product;
+import com.lucas._primos.domain.StoreConfig;
+import com.lucas._primos.dto.OrderItemRequest;
+import com.lucas._primos.dto.OrderRequest;
+import com.lucas._primos.dto.OrderResponse;
+import com.lucas._primos.exception.BusinessException;
+import com.lucas._primos.exception.ResourceNotFoundException;
+import com.lucas._primos.repository.OrderRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final ProductService productService;
+    private final StoreConfigService storeConfigService;
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> findAll(OrderStatus status) {
+        List<Order> orders = status != null
+                ? orderRepository.findByStatusOrderByCreatedAtDesc(status)
+                : orderRepository.findAllByOrderByCreatedAtDesc();
+        return orders.stream().map(OrderResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse findById(Long id) {
+        return OrderResponse.from(getEntityById(id));
+    }
+
+    @Transactional
+    public OrderResponse create(OrderRequest request) {
+        StoreConfig storeConfig = storeConfigService.getOrCreateEntity();
+        if (!storeConfig.isOpen()) {
+            throw new BusinessException("A loja está fechada no momento e não aceita novos pedidos");
+        }
+
+        Order order = new Order();
+        order.setCustomerName(request.customerName().trim());
+        order.setCustomerPhone(request.customerPhone().trim());
+        order.setAddress(request.address().trim());
+        order.setPaymentMethod(request.paymentMethod());
+        order.setStatus(OrderStatus.PENDING);
+
+        for (OrderItemRequest itemRequest : request.items()) {
+            Product product = productService.getEntityById(itemRequest.productId());
+            if (!product.isAvailable()) {
+                throw new BusinessException("Produto indisponível: " + product.getName());
+            }
+
+            OrderItem item = new OrderItem();
+            item.setProduct(product);
+            item.setQuantity(itemRequest.quantity());
+            item.setUnitPrice(product.getPrice());
+            order.addItem(item);
+        }
+
+        order.calculateTotal(storeConfig.getDeliveryFee());
+        Order savedOrder = orderRepository.save(order);
+        return OrderResponse.from(savedOrder);
+    }
+
+    @Transactional
+    public OrderResponse updateStatus(Long id, OrderStatus newStatus) {
+        Order order = getEntityById(id);
+
+        if (order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.CANCELED) {
+            throw new BusinessException("Não é possível alterar o status de um pedido já finalizado ou cancelado");
+        }
+
+        order.setStatus(newStatus);
+        return OrderResponse.from(orderRepository.save(order));
+    }
+
+    private Order getEntityById(Long id) {
+        return orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido não encontrado com id: " + id));
+    }
+}
