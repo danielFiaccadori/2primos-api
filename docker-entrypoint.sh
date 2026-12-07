@@ -32,4 +32,4 @@ if [ -z "$SPRING_PROFILES_ACTIVE" ] && { [ -n "$DATABASE_URL" ] || [ -n "$DB_HOS
   export SPRING_PROFILES_ACTIVE="prod"
 fi
 
-exec java ${JAVA_OPTS:-"-XX:MaxRAMPercentage=75.0 -XX:+UseContainerSupport"} -jar /app/app.jar
+exec java ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0} -jar /app/app.jar
