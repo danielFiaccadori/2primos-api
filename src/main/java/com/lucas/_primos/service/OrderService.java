@@ -26,11 +26,18 @@ public class OrderService {
     private final StoreConfigService storeConfigService;
 
     @Transactional(readOnly = true)
-    public List<OrderResponse> findAll(OrderStatus status) {
+    public List<OrderResponse> findAll(OrderStatus status, Integer limit) {
+        if (limit != null && limit <= 0) {
+            throw new BusinessException("O parâmetro limit deve ser maior que zero");
+        }
         List<Order> orders = status != null
                 ? orderRepository.findByStatusOrderByCreatedAtDesc(status)
                 : orderRepository.findAllByOrderByCreatedAtDesc();
-        return orders.stream().map(OrderResponse::from).toList();
+        var stream = orders.stream();
+        if (limit != null) {
+            stream = stream.limit(limit);
+        }
+        return stream.map(OrderResponse::from).toList();
     }
 
     @Transactional(readOnly = true)

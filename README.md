@@ -1,17 +1,63 @@
 # 2 Primos API
 
-## Rotas
+API REST desenvolvida em Spring Boot (Java 21) com PostgreSQL para gerenciamento de catálogo de produtos, pedidos e configuração da loja.
 
-### 1. Produtos (`/api/products`)
+## URL Base
 
-| Método | Rota | Descrição | Status de Sucesso |
-| --- | --- | --- | --- |
-| `GET` | `/api/products` | Lista todos os produtos. Aceita o filtro opcional `?available=true` para retornar apenas produtos disponíveis. | `200 OK` |
-| `GET` | `/api/products/{id}` | Busca um produto pelo ID. | `200 OK` |
-| `POST` | `/api/products` | Cadastra um novo produto. | `201 Created` |
-| `PUT` | `/api/products/{id}` | Atualiza os dados de um produto existente. | `200 OK` |
-| `PATCH` | `/api/products/{id}/availability` | Altera apenas a disponibilidade (`available`) do produto. | `200 OK` |
-| `DELETE` | `/api/products/{id}` | Remove um produto (retorna `409 Conflict` se já estiver vinculado a algum pedido). | `204 No Content` |
+- **Local:** `http://localhost:8080` (ou a porta definida na variável `PORT`)
+- **Produção (Render):** `https://<seu-servico>.onrender.com`
+
+---
+
+## Autenticação e Controle de Acesso
+
+A API utiliza autenticação stateless com **JWT** para o usuário administrador único (configurado pelas variáveis de ambiente `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `JWT_SECRET`).
+
+- **Rotas Públicas:** podem ser acessadas pelo app do cardápio sem login.
+- **Rotas Admin (JWT):** exigem o cabeçalho `Authorization: Bearer <token>` obtido em `POST /api/auth/login`.
+
+---
+
+## Rotas da API
+
+### 1. Autenticação (`/api/auth`)
+
+| Método | Rota | Descrição | Acesso | Status de Sucesso |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/auth/login` | Autentica o usuário administrador único (definido via variáveis de ambiente) e retorna o token JWT. | Pública | `200 OK` |
+| `GET` | `/api/auth/me` | Verifica se o token JWT atual é válido e retorna os dados do administrador autenticado. | Admin (JWT) | `200 OK` |
+
+#### Exemplo de requisição — `POST /api/auth/login`
+
+```json
+{
+  "email": "admin@2primos.com",
+  "password": "sua-senha-secreta"
+}
+```
+
+#### Exemplo de resposta — `POST /api/auth/login`
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": 86400
+}
+```
+
+---
+
+### 2. Produtos (`/api/products`)
+
+| Método | Rota | Descrição | Acesso | Status de Sucesso |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/products` | Lista todos os produtos. Aceita o filtro opcional `?available=true` para retornar apenas produtos disponíveis. | Pública | `200 OK` |
+| `GET` | `/api/products/{id}` | Busca um produto pelo ID. | Pública | `200 OK` |
+| `POST` | `/api/products` | Cadastra um novo produto. | Admin (JWT) | `201 Created` |
+| `PUT` | `/api/products/{id}` | Atualiza os dados de um produto existente. | Admin (JWT) | `200 OK` |
+| `PATCH` | `/api/products/{id}/availability` | Altera apenas a disponibilidade (`available`) do produto. | Admin (JWT) | `200 OK` |
+| `DELETE` | `/api/products/{id}` | Remove um produto (retorna `409 Conflict` se já estiver vinculado a algum pedido). | Admin (JWT) | `204 No Content` |
 
 #### Exemplo de requisição — `POST /api/products` e `PUT /api/products/{id}`
 
@@ -54,14 +100,14 @@
 
 ---
 
-### 2. Pedidos (`/api/orders`)
+### 3. Pedidos (`/api/orders`)
 
-| Método | Rota | Descrição | Status de Sucesso |
-| --- | --- | --- | --- |
-| `GET` | `/api/orders` | Lista os pedidos do mais recente para o mais antigo. Aceita filtro opcional `?status=PENDING`. | `200 OK` |
-| `GET` | `/api/orders/{id}` | Busca um pedido pelo ID com seus respectivos itens. | `200 OK` |
-| `POST` | `/api/orders` | Cria um novo pedido com cálculo automático de subtotais e total (incluindo a taxa de entrega). | `201 Created` |
-| `PATCH` | `/api/orders/{id}/status` | Atualiza o status do pedido. | `200 OK` |
+| Método | Rota | Descrição | Acesso | Status de Sucesso |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/orders` | Lista os pedidos do mais recente para o mais antigo. Aceita filtros opcionais `?status=PENDING` e `?limit=20`. | Admin (JWT) | `200 OK` |
+| `GET` | `/api/orders/{id}` | Busca um pedido pelo ID com seus respectivos itens e dados do cliente. | Admin (JWT) | `200 OK` |
+| `POST` | `/api/orders` | Cria um novo pedido com cálculo automático de subtotais e total (incluindo a taxa de entrega). | Pública | `201 Created` |
+| `PATCH` | `/api/orders/{id}/status` | Atualiza o status do pedido. | Admin (JWT) | `200 OK` |
 
 #### Regras de negócio aplicadas em `POST /api/orders`
 
@@ -130,12 +176,12 @@
 
 ---
 
-### 3. Configuração da Loja (`/api/store-config`)
+### 4. Configuração da Loja (`/api/store-config`)
 
-| Método | Rota | Descrição | Status de Sucesso |
-| --- | --- | --- | --- |
-| `GET` | `/api/store-config` | Retorna a configuração atual da loja (cria a configuração padrão `isOpen: true, deliveryFee: 0.00` na primeira consulta). | `200 OK` |
-| `PUT` | `/api/store-config` | Atualiza o status de abertura e a taxa de entrega da loja. | `200 OK` |
+| Método | Rota | Descrição | Acesso | Status de Sucesso |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/store-config` | Retorna a configuração atual da loja (cria a configuração padrão `isOpen: true, deliveryFee: 0.00` na primeira consulta). | Pública | `200 OK` |
+| `PUT` | `/api/store-config` | Atualiza o status de abertura e a taxa de entrega da loja. | Admin (JWT) | `200 OK` |
 
 #### Exemplo de requisição — `PUT /api/store-config`
 
@@ -158,14 +204,14 @@
 
 ---
 
-### 4. Monitoramento e Saúde (Spring Boot Actuator)
+### 5. Monitoramento e Saúde (Spring Boot Actuator)
 
-| Método | Rota | Descrição | Status de Sucesso |
-| --- | --- | --- | --- |
-| `GET` | `/actuator/health` | Verifica a saúde da API e a conexão com o banco de dados (usado pelo Docker e Render). | `200 OK` |
-| `GET` | `/actuator/health/liveness` | Probe de *liveness* da aplicação. | `200 OK` |
-| `GET` | `/actuator/health/readiness` | Probe de *readiness* da aplicação. | `200 OK` |
-| `GET` | `/actuator/info` | Informações gerais expostas pelo Actuator. | `200 OK` |
+| Método | Rota | Descrição | Acesso | Status de Sucesso |
+| --- | --- | --- | --- | --- |
+| `GET` | `/actuator/health` | Verifica a saúde da API e a conexão com o banco de dados (usado pelo Docker e Render). | Pública | `200 OK` |
+| `GET` | `/actuator/health/liveness` | Probe de *liveness* da aplicação. | Pública | `200 OK` |
+| `GET` | `/actuator/health/readiness` | Probe de *readiness* da aplicação. | Pública | `200 OK` |
+| `GET` | `/actuator/info` | Informações gerais expostas pelo Actuator. | Pública | `200 OK` |
 
 ---
 
@@ -176,6 +222,7 @@ As respostas de erro seguem um formato JSON padronizado:
 | Status HTTP | Quando ocorre |
 | --- | --- |
 | `400 Bad Request` | Campos inválidos na validação (`@Valid`) ou JSON malformado. |
+| `401 Unauthorized` | Credenciais inválidas no login ou token JWT ausente/inválido em rota administrativa. |
 | `404 Not Found` | Produto ou pedido não encontrado pelo ID informado. |
 | `409 Conflict` | Violação de integridade no banco (ex.: exclusão de produto vinculado a um pedido). |
 | `422 Unprocessable Content` | Regra de negócio violada (ex.: loja fechada, produto indisponível, nome duplicado, alteração de pedido finalizado). |

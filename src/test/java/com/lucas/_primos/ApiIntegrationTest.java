@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -60,13 +61,56 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void storeConfigFlowShouldReturnDefaultAndAllowUpdates() throws Exception {
+    void authAndRouteProtectionShouldEnforceAdminJwt() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "admin-test@2primos.local",
+                                  "password": "wrong-password"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/orders")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/orders/1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "Item", "price": 10.00 }
+                                """))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/store-config")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "isOpen": false, "deliveryFee": 5.00 }
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer invalid.jwt.token"))
+                .andExpect(status().isUnauthorized());
+
+        String token = obtainAdminToken();
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("admin-test@2primos.local"))
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+    }
+
+    @Test
+    void storeConfigFlowShouldReturnDefaultAndAllowAdminUpdates() throws Exception {
+        String token = obtainAdminToken();
+
         mockMvc.perform(get("/api/store-config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isOpen").value(true))
                 .andExpect(jsonPath("$.deliveryFee").value(0));
 
         mockMvc.perform(put("/api/store-config")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -81,7 +125,10 @@ class ApiIntegrationTest {
 
     @Test
     void productCrudAndFilteringShouldWork() throws Exception {
+        String token = obtainAdminToken();
+
         MvcResult createResult = mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -98,6 +145,7 @@ class ApiIntegrationTest {
         Long productId = extractId(createResult);
 
         mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -108,6 +156,7 @@ class ApiIntegrationTest {
                 .andExpect(status().isUnprocessableContent());
 
         mockMvc.perform(patch("/api/products/" + productId + "/availability")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -125,7 +174,8 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)));
 
-        mockMvc.perform(delete("/api/products/" + productId))
+        mockMvc.perform(delete("/api/products/" + productId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/products/" + productId))
@@ -134,7 +184,10 @@ class ApiIntegrationTest {
 
     @Test
     void orderFlowShouldCalculateTotalWithDeliveryFeeAndEnforceBusinessRules() throws Exception {
+        String token = obtainAdminToken();
+
         mockMvc.perform(put("/api/store-config")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -145,6 +198,7 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk());
 
         MvcResult productResult = mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -177,7 +231,28 @@ class ApiIntegrationTest {
                 .andReturn();
         Long orderId = extractId(orderResult);
 
+        mockMvc.perform(post("/api/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerName": "Carlos",
+                                  "customerPhone": "11977777777",
+                                  "address": "Rua C, 300",
+                                  "paymentMethod": "CASH",
+                                  "items": [
+                                    { "productId": %d, "quantity": 1 }
+                                  ]
+                                }
+                                """.formatted(productId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/orders?limit=1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+
         mockMvc.perform(patch("/api/orders/" + orderId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "status": "CONFIRMED" }
@@ -185,11 +260,13 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
-        mockMvc.perform(get("/api/orders?status=CONFIRMED"))
+        mockMvc.perform(get("/api/orders?status=CONFIRMED")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)));
 
         mockMvc.perform(patch("/api/orders/" + orderId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "status": "DELIVERED" }
@@ -198,6 +275,7 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.status").value("DELIVERED"));
 
         mockMvc.perform(patch("/api/orders/" + orderId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "status": "CANCELED" }
@@ -205,6 +283,7 @@ class ApiIntegrationTest {
                 .andExpect(status().isUnprocessableContent());
 
         mockMvc.perform(put("/api/store-config")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -246,6 +325,23 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.fields.customerName").exists())
                 .andExpect(jsonPath("$.fields.paymentMethod").exists())
                 .andExpect(jsonPath("$.fields.items").exists());
+    }
+
+    private String obtainAdminToken() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "admin-test@2primos.local",
+                                  "password": "test-secret-password"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andReturn();
+
+        JsonNode node = objectMapper.readTree(loginResult.getResponse().getContentAsString());
+        return node.get("token").asString();
     }
 
     private Long extractId(MvcResult result) throws Exception {

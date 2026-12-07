@@ -30,9 +30,10 @@ public class OrderController {
 
     @GetMapping
     public ResponseEntity<List<OrderResponse>> findAll(
-            @RequestParam(required = false) OrderStatus status
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) Integer limit
     ) {
-        return ResponseEntity.ok(orderService.findAll(status));
+        return ResponseEntity.ok(orderService.findAll(status, limit));
     }
 
     @GetMapping("/{id}")
