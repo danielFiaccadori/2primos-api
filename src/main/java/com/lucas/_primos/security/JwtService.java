@@ -25,7 +25,7 @@ public class JwtService {
 
     @PostConstruct
     void init() {
-        String secret = authProperties.getJwtSecret();
+        String secret = authProperties.jwtSecret();
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("JWT_SECRET deve ser configurado e não pode estar vazio");
         }
@@ -38,7 +38,7 @@ public class JwtService {
 
     public String generateToken(String email) {
         Instant now = Instant.now();
-        Instant expiresAt = now.plusMillis(authProperties.getJwtExpirationMs());
+        Instant expiresAt = now.plusMillis(authProperties.jwtExpirationMs());
 
         return Jwts.builder()
                 .subject(email)
@@ -63,6 +63,6 @@ public class JwtService {
     }
 
     public long getExpirationSeconds() {
-        return authProperties.getJwtExpirationMs() / 1000L;
+        return authProperties.jwtExpirationMs() / 1000L;
     }
 }

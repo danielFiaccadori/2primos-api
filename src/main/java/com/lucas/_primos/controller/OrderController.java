@@ -4,6 +4,7 @@ import com.lucas._primos.domain.OrderStatus;
 import com.lucas._primos.dto.OrderRequest;
 import com.lucas._primos.dto.OrderResponse;
 import com.lucas._primos.dto.OrderStatusRequest;
+import com.lucas._primos.dto.OrderSummaryResponse;
 import com.lucas._primos.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,11 @@ public class OrderController {
             @RequestParam(required = false) Integer limit
     ) {
         return ResponseEntity.ok(orderService.findAll(status, limit));
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<OrderSummaryResponse> getSummary() {
+        return ResponseEntity.ok(orderService.getSummary());
     }
 
     @GetMapping("/{id}")

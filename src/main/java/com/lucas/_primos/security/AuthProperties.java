@@ -1,16 +1,13 @@
 package com.lucas._primos.security;
 
-import lombok.Getter;
-import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties(prefix = "app.auth")
-@Getter
-@Setter
-public class AuthProperties {
-
-    private String adminEmail;
-    private String adminPassword;
-    private String jwtSecret;
-    private long jwtExpirationMs = 86_400_000L;
+public record AuthProperties(
+        String adminEmail,
+        String adminPassword,
+        String jwtSecret,
+        @DefaultValue("86400000") long jwtExpirationMs
+) {
 }

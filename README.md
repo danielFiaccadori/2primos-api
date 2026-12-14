@@ -9,6 +9,29 @@ API REST desenvolvida em Spring Boot (Java 21) com PostgreSQL para gerenciamento
 
 ---
 
+## Ambiente Local (`sandbox`)
+
+Para testar localmente com um banco PostgreSQL local e credenciais do proprietário definidas em `application-sandbox.properties`:
+
+```bash
+# Subir o banco local (ou usar um PostgreSQL local na porta 5432)
+docker compose up -d postgres
+
+# Rodar a API no perfil sandbox
+./gradlew bootRun --args="--spring.profiles.active=sandbox"
+```
+
+Credenciais padrão do perfil `sandbox` (sobrescritas por `ADMIN_EMAIL` e `ADMIN_PASSWORD`, se definidos no ambiente):
+- **E-mail:** `dono@2primos.local`
+- **Senha:** `2primos123`
+
+Ou suba banco + API juntos via Docker:
+```bash
+docker compose --profile full up --build
+```
+
+---
+
 ## Autenticação e Controle de Acesso
 
 A API utiliza autenticação stateless com **JWT** para o usuário administrador único (configurado pelas variáveis de ambiente `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `JWT_SECRET`).
@@ -105,6 +128,7 @@ A API utiliza autenticação stateless com **JWT** para o usuário administrador
 | Método | Rota | Descrição | Acesso | Status de Sucesso |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/orders` | Lista os pedidos do mais recente para o mais antigo. Aceita filtros opcionais `?status=PENDING` e `?limit=20`. | Admin (JWT) | `200 OK` |
+| `GET` | `/api/orders/summary` | Retorna o resumo de vendas (quantidade por status, faturamento total, entregue e do dia). | Admin (JWT) | `200 OK` |
 | `GET` | `/api/orders/{id}` | Busca um pedido pelo ID com seus respectivos itens e dados do cliente. | Admin (JWT) | `200 OK` |
 | `POST` | `/api/orders` | Cria um novo pedido com cálculo automático de subtotais e total (incluindo a taxa de entrega). | Pública | `201 Created` |
 | `PATCH` | `/api/orders/{id}/status` | Atualiza o status do pedido. | Admin (JWT) | `200 OK` |
@@ -171,6 +195,22 @@ A API utiliza autenticação stateless com **JWT** para o usuário administrador
       "subtotal": 57.80
     }
   ]
+}
+```
+
+#### Exemplo de resposta — `GET /api/orders/summary`
+
+```json
+{
+  "totalOrders": 12,
+  "pendingOrders": 2,
+  "confirmedOrders": 3,
+  "deliveredOrders": 6,
+  "canceledOrders": 1,
+  "totalRevenue": 680.50,
+  "deliveredRevenue": 410.00,
+  "todayOrders": 4,
+  "todayRevenue": 215.00
 }
 ```
 

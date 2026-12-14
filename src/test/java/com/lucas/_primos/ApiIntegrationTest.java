@@ -3,6 +3,7 @@ package com.lucas._primos;
 import com.lucas._primos.repository.OrderRepository;
 import com.lucas._primos.repository.ProductRepository;
 import com.lucas._primos.repository.StoreConfigRepository;
+import com.lucas._primos.security.AuthProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +18,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -46,6 +48,9 @@ class ApiIntegrationTest {
     @Autowired
     private StoreConfigRepository storeConfigRepository;
 
+    @Autowired
+    private AuthProperties authProperties;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -73,6 +78,7 @@ class ApiIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/orders")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/orders/summary")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/orders/1")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/products")
@@ -98,6 +104,9 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("admin-test@2primos.local"))
                 .andExpect(jsonPath("$.role").value("ADMIN"));
+
+        assertThat(AuthProperties.class.isRecord()).isTrue();
+        assertThat(authProperties.adminEmail()).isEqualTo("admin-test@2primos.local");
     }
 
     @Test
@@ -250,6 +259,14 @@ class ApiIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)));
+
+        mockMvc.perform(get("/api/orders/summary")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalOrders").value(2))
+                .andExpect(jsonPath("$.pendingOrders").value(2))
+                .andExpect(jsonPath("$.totalRevenue").value(77.5))
+                .andExpect(jsonPath("$.todayOrders").value(2));
 
         mockMvc.perform(patch("/api/orders/" + orderId + "/status")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)

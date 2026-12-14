@@ -8,6 +8,7 @@ import com.lucas._primos.domain.StoreConfig;
 import com.lucas._primos.dto.OrderItemRequest;
 import com.lucas._primos.dto.OrderRequest;
 import com.lucas._primos.dto.OrderResponse;
+import com.lucas._primos.dto.OrderSummaryResponse;
 import com.lucas._primos.exception.BusinessException;
 import com.lucas._primos.exception.ResourceNotFoundException;
 import com.lucas._primos.repository.OrderRepository;
@@ -15,6 +16,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -43,6 +47,56 @@ public class OrderService {
     @Transactional(readOnly = true)
     public OrderResponse findById(Long id) {
         return OrderResponse.from(getEntityById(id));
+    }
+
+    @Transactional(readOnly = true)
+    public OrderSummaryResponse getSummary() {
+        List<Order> allOrders = orderRepository.findAll();
+        LocalDateTime startOfToday = LocalDate.now().atStartOfDay();
+
+        long totalOrders = allOrders.size();
+        long pendingOrders = countByStatus(allOrders, OrderStatus.PENDING);
+        long confirmedOrders = countByStatus(allOrders, OrderStatus.CONFIRMED);
+        long deliveredOrders = countByStatus(allOrders, OrderStatus.DELIVERED);
+        long canceledOrders = countByStatus(allOrders, OrderStatus.CANCELED);
+
+        BigDecimal totalRevenue = allOrders.stream()
+                .filter(order -> order.getStatus() != OrderStatus.CANCELED)
+                .map(Order::getTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal deliveredRevenue = allOrders.stream()
+                .filter(order -> order.getStatus() == OrderStatus.DELIVERED)
+                .map(Order::getTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        long todayOrders = allOrders.stream()
+                .filter(order -> order.getCreatedAt() != null && !order.getCreatedAt().isBefore(startOfToday))
+                .count();
+
+        BigDecimal todayRevenue = allOrders.stream()
+                .filter(order -> order.getStatus() != OrderStatus.CANCELED)
+                .filter(order -> order.getCreatedAt() != null && !order.getCreatedAt().isBefore(startOfToday))
+                .map(Order::getTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return new OrderSummaryResponse(
+                totalOrders,
+                pendingOrders,
+                confirmedOrders,
+                deliveredOrders,
+                canceledOrders,
+                totalRevenue,
+                deliveredRevenue,
+                todayOrders,
+                todayRevenue
+        );
+    }
+
+    private long countByStatus(List<Order> orders, OrderStatus status) {
+        return orders.stream()
+                .filter(order -> order.getStatus() == status)
+                .count();
     }
 
     @Transactional

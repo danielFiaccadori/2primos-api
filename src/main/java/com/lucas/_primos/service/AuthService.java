@@ -23,17 +23,17 @@ public class AuthService {
 
     @PostConstruct
     void validateCredentialsConfig() {
-        if (authProperties.getAdminEmail() == null || authProperties.getAdminEmail().isBlank()) {
+        if (authProperties.adminEmail() == null || authProperties.adminEmail().isBlank()) {
             throw new IllegalStateException("ADMIN_EMAIL deve ser configurado e não pode estar vazio");
         }
-        if (authProperties.getAdminPassword() == null || authProperties.getAdminPassword().isBlank()) {
+        if (authProperties.adminPassword() == null || authProperties.adminPassword().isBlank()) {
             throw new IllegalStateException("ADMIN_PASSWORD deve ser configurado e não pode estar vazio");
         }
     }
 
     public LoginResponse login(LoginRequest request) {
-        String configuredEmail = authProperties.getAdminEmail().trim();
-        String configuredPassword = authProperties.getAdminPassword();
+        String configuredEmail = authProperties.adminEmail().trim();
+        String configuredPassword = authProperties.adminPassword();
 
         boolean emailMatches = configuredEmail.equalsIgnoreCase(request.email().trim());
         boolean passwordMatches = verifyPassword(request.password(), configuredPassword);

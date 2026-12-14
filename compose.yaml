@@ -25,13 +25,16 @@ services:
         condition: service_healthy
     environment:
       PORT: 8080
-      SPRING_PROFILES_ACTIVE: prod
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-sandbox}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: doisprimos
       DB_USER: doisprimos
       DB_PASSWORD: secret
       DDL_AUTO: update
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-dono@2primos.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-2primos123}
+      JWT_SECRET: ${JWT_SECRET:-sandbox-jwt-secret-key-2primos-at-least-32-bytes}
     ports:
       - "8080:8080"
 
